@@ -14,11 +14,11 @@ const TILE_SIZE = 512;
 const VIEW_BOX = `0 0 ${TILE_SIZE} ${TILE_SIZE}`;
 /** 15% of the tile, as on the tiled harness marks in Buzz (HarnessLogos.tsx). */
 const TILE_RADIUS = 77;
-/** The mark's tile and glyph: Claude's dark blue, with a white K. */
-const TILE = "#0D1B3E";
+/** The mark's tile and glyph: a terracotta tile with a white starburst. */
+const TILE = "#D97757";
 const GLYPH = "#ffffff";
 
-/** A simple K mark on Claude's dark blue tile; drawn for this plugin, so no
+/** A starburst on a terracotta tile; drawn for this plugin, so no
  * brand asset is copied. Only the tile corners are rounded, so the mark sits
  * in Buzz's rounded type menus as its own marks do. */
 const ClaudeLogoArtwork = forwardRef<SVGSVGElement, IconProps>(
@@ -39,10 +39,8 @@ const ClaudeLogoArtwork = forwardRef<SVGSVGElement, IconProps>(
           rx={TILE_RADIUS}
           fill={TILE}
         />
-        <path
-          d="M150 96h72v130l118-118h96L304 236l142 180h-102l-94-130-28 28v102h-72V96z"
-          fill={GLYPH}
-        />
+        <path d="M275.0 256.0L256.0 86.0L237.0 256.0ZM271.4 267.2L338.3 142.7L240.6 244.8ZM261.9 274.1L417.7 203.5L250.1 237.9ZM250.1 274.1L389.1 299.3L261.9 237.9ZM240.6 267.2L355.9 393.5L271.4 244.8ZM237.0 256.0L256.0 396.0L275.0 256.0ZM240.6 244.8L156.1 393.5L271.4 267.2ZM250.1 237.9L122.9 299.3L261.9 274.1ZM261.9 237.9L94.3 203.5L250.1 274.1ZM271.4 244.8L173.7 142.7L240.6 267.2Z" fill={GLYPH} />
+        <circle cx={256} cy={256} r={30} fill={GLYPH} />
       </svg>
     );
   },
