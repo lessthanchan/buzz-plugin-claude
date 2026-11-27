@@ -1,0 +1,15 @@
+{
+  "id": "cy.claude",
+  "name": "Claude (ACP)",
+  "apiVersion": 1,
+  "description": "Run local Claude Code agents in Buzz, on your `claude login` account — no API key.",
+  "discovery": {
+    "category": "agents",
+    "tags": ["code", "coding-agents"]
+  },
+  "host": {
+    "processes": [{ "id": "claude", "program": "claude-agent-acp", "args": [] }],
+    "mcp": true,
+    "files": true
+  }
+}
