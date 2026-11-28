@@ -45,5 +45,5 @@ Claude Code is a separate program by its own authors
 (https://github.com/agentclientprotocol/claude-agent-acp). This plugin does not include it;
 it starts the copy the user installed, on the user's own `claude` login account.
 
-src/icon.tsx and icon.png draw a simple K mark on a dark tile, made for this
+src/icon.tsx and icon.png draw a terracotta starburst mark, made for this
 plugin; no Claude brand asset is copied.

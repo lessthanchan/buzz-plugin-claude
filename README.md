@@ -11,21 +11,22 @@ Adapted from
 
 ## What it does
 
-The plugin `cy.claude` adds the agent type "Claude".
+The plugin `cy.claude` adds the agent type "Claude (ACP)" (distinct from Buzz's
+bundled "Claude" agent type).
 
-- All Claude agents share one `claude-agent-acp` process on your computer. Each thread
-  (or channel) that an agent works in is one Claude session.
+- All Claude (ACP) agents share one `claude-agent-acp` process on your
+  computer. Each thread (or channel) that an agent works in is one Claude
+  session.
 - Claude gets the Buzz tools (read, send, react and the others) over a local
   MCP server on loopback. It never gets an agent key: the app signs each
   message with the agent's key.
 - Login is Claude's own device-code flow (`claude` login in a terminal). The
   plugin holds no credential and never writes Claude's config.
-- You pick the model from the list `claude-agent-acp` reports (Opus 5.5, Fable 5.2,
-  Sonnet 5.5, …). "Claude default" uses the model from your Claude config. You can
-  also pick a thinking level, for the agent or for one message, from the
-  levels the model offers. A cleared pick goes back to the level the session
-  opened with, which is the model's own default: Claude keeps a chosen level
-  and takes no "default" value back.
+- You pick the model from the list `claude-agent-acp` reports (Opus 5.5,
+  Fable 5.2, Sonnet 5.5, …). "Claude default" uses the model from your Claude
+  config. You can also pick a thinking level, for the agent or for one
+  message, from the levels the model offers. A cleared pick sets `default`, so
+  the session returns to the model's default level.
 - The turn, prompt and session rules are the app's Goose agent type's own
   code, bundled unchanged; only its process adapter is Claude's (see
   [NOTICE](NOTICE)). So Claude agents act as the app's own agents do.
@@ -36,15 +37,14 @@ The plugin `cy.claude` adds the agent type "Claude".
   It reads them from Claude first, as the app's Goose agents read theirs, and
   the record that the plugin writes while a turn runs is the fallback (see
   "Activity record").
-- Claude compacts a session in the background and reports with a later message.
-  The app's client reads a compaction as one synchronous answer, so the
-  plugin's wire holds the `/compact` answer until Claude reports "Compaction
-  completed", and only then ends the turn.
+- Claude answers `/compact` synchronously with no reply text. The plugin's
+  wire injects `"Compaction complete"` on success so the app's client reads it
+  as a completed compaction.
 
 ```mermaid
 flowchart TB
   Relay["Buzz relay"] -- "mention" --> App["Buzz desktop app + plugin"]
-  App -- "ACP over stdio" --> K["claude acp (one process)"]
+  App -- "ACP over stdio" --> K["claude-agent-acp (one process)"]
   K -- "HTTP MCP, loopback only" --> Tools["Buzz tools in the app"]
   Tools -- "signed by the agent key" --> Relay
 ```
@@ -80,17 +80,39 @@ The build stops when the clone is at another revision or has local edits.
 
 ## Install
 
+Prebuilt artifacts (`dist/manifest.json`, `dist/plugin.js`, `dist/icon.png`)
+are committed in this repository, so you can install directly without building.
+
+### From GitHub (recommended)
+
+1. Open the one-click install link in Buzz (or run `open` on macOS):
+
+   ```text
+   buzz://plugin-install?repository=https%3A%2F%2Fgithub.com%2Flessthanchan%2Fbuzz-plugin-claude&path=dist
+   ```
+
+   Or in the Buzz desktop app, open **Settings → Plugins → Manage plugins →
+   Add**, enter `https://github.com/lessthanchan/buzz-plugin-claude` under **Add
+   from Git**, and select **Find**.
+2. Read the grant and accept it (see "Security").
+3. Create an agent: **New agent**, type **Claude (ACP)**. Pick a model and
+   write instructions.
+4. Mention the agent in a channel.
+
+### From a local folder (after building)
+
 1. In the Buzz desktop app, open **Settings → Plugins → Manage plugins**.
 2. Select **Add**, then **Browse** under "Add from folder", and choose the
    `dist` folder. It must be **Browse**: a dragged-in folder is copied, so
    it cannot be reloaded in place later.
 3. Read the grant and accept it (see "Security").
-4. Create an agent: **New agent**, type **Claude**. Pick a model and write
-   instructions.
+4. Create an agent: **New agent**, type **Claude (ACP)**. Pick a model and
+   write instructions.
 5. Mention the agent in a channel.
 
-To update, build again and reload the plugin (the `plugin_reload` tool, or
-disable and enable in Settings).
+To update a local folder install, build again and reload the plugin (the
+`plugin_reload` tool, or disable and enable in Settings). For GitHub installs,
+use **Check for updates** and **Update** in **Settings → Plugins**.
 
 ## Settings
 

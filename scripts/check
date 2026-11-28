@@ -49,7 +49,7 @@ MANIFEST_API_VERSION=1
 # The only host grant the plugin may hold, in canonical JSON: Claude's ACP
 # server, loopback MCP for the Buzz tools, and files for the workspace
 # folder. Any wider grant (network origins, other programs) fails.
-MANIFEST_HOST_GRANT='{"files":true,"mcp":true,"processes":[{"args":["acp"],"id":"claude","program":"claude"}]}'
+MANIFEST_HOST_GRANT='{"files":true,"mcp":true,"processes":[{"args":[],"id":"claude","program":"claude-agent-acp"}]}'
 # Complexity limits match the generic changed-function check, applied here
 # to every function so old code cannot drift past them unnoticed.
 LIZARD_MAX_CCN=15
@@ -69,7 +69,7 @@ MARKDOWNLINT_MIN_VERSION=0.23.2
 LIZARD_MIN_VERSION=1.24.1
 SEMGREP_MIN_VERSION=1.182.0
 TRIVY_MIN_VERSION=0.60.0
-CLAUDE_MIN_VERSION=2.5.0
+CLAUDE_MIN_VERSION=0.113.0
 # Generic shapes of private data that must never reach a public repository.
 # Real names and handles are deliberately not listed: the guard itself is
 # public. Bracketed first letters keep each pattern from matching its own
@@ -286,7 +286,7 @@ check_build_and_smoke() {
 	install_packages
 	node "$BUILD_PLUGIN" || fail "the plugin does not type check or build"
 	has_file "$SMOKE" || return 0
-	require_tool "$CHECK" claude "$CLAUDE_MIN_VERSION" 'install Claude Code (https://moonshotai.github.io/claude-code/)' claude --version
+	require_tool "$CHECK" claude-agent-acp "$CLAUDE_MIN_VERSION" 'install @agentclientprotocol/claude-agent-acp (npm i -g @agentclientprotocol/claude-agent-acp)' claude-agent-acp --version
 	run_with_timeout "$SMOKE_TIMEOUT_SECONDS" node "$SMOKE" || fail "smoke run failed"
 }
 
