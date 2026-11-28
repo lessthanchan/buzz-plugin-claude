@@ -10,7 +10,12 @@ import type {
   AgentProviderSnapshot,
   Models,
 } from "@buzz/features/agents/service";
-import { type ModelList, MODELS_TTL_MS, splitVariant } from "./models";
+import {
+  type ClaudeModelOption,
+  type ModelList,
+  MODELS_TTL_MS,
+  splitVariant,
+} from "./models";
 import {
   DEFAULT_EFFORT,
   type GooseProcess as ClaudeAcp,
@@ -43,6 +48,14 @@ const LABEL_SET_UP = "Log in to Claude";
 /** A model's thinking levels; each is a value of Claude's `thinking` option. */
 export type Efforts = Readonly<{ levels: readonly string[] }>;
 
+const DEFAULT_MODEL_ID = "default";
+
+type ConfigOptionEntry = {
+  value: string;
+  name?: string;
+  description?: string;
+};
+
 /** A session's settings, as `session/new` and `session/set_config_option`
  * return them. */
 type ConfigOptions = {
@@ -50,7 +63,7 @@ type ConfigOptions = {
     id?: string;
     category?: string | null;
     currentValue?: unknown;
-    options?: { value: string }[];
+    options?: ConfigOptionEntry[];
   }[];
 };
 /** An open session, as `session/new` returns it. */
@@ -65,7 +78,7 @@ export type ClaudeStatus = Readonly<{
   version: string;
   /** The model Claude's own config picks, "" when it did not name one. */
   defaultModel: string;
-  models: readonly string[];
+  models: readonly ClaudeModelOption[];
   /** What to tell the owner, "" when all is well. */
   problem: string;
 }>;
@@ -104,11 +117,18 @@ const offered = ({ configOptions = [] }: ConfigOptions): Efforts => ({
     .filter((value) => value !== DEFAULT_EFFORT),
 });
 
-/** The model ids a session offers, as `session/new` lists them. */
-const listedModels = ({ configOptions = [] }: ConfigOptions): string[] =>
-  (
-    configOptions.find((item) => item.id === "model")?.options ?? []
-  ).map(({ value }) => value);
+/** The models a session offers, as `session/new` lists them, excluding the
+ * synthetic `default` sentinel (which the picker offers as `Use Claude default`). */
+const listedModels = ({
+  configOptions = [],
+}: ConfigOptions): ClaudeModelOption[] =>
+  (configOptions.find((item) => item.id === "model")?.options ?? [])
+    .filter(({ value }) => value && value !== DEFAULT_MODEL_ID)
+    .map(({ value, name, description }) => ({
+      id: value,
+      label: name?.trim() || value,
+      ...(description?.trim() ? { description: description.trim() } : {}),
+    }));
 
 /** The first letter up, as the app labels levels. */
 const label = (level: string) => level.charAt(0).toUpperCase() + level.slice(1);
@@ -132,8 +152,16 @@ const reason = (error: unknown) =>
   );
 
 const currentModel = ({ configOptions = [] }: ConfigOptions) => {
-  const value = configOptions.find((item) => item.id === "model")?.currentValue;
-  return typeof value === "string" ? value : "";
+  const option = configOptions.find((item) => item.id === "model");
+  const value =
+    typeof option?.currentValue === "string" ? option.currentValue : "";
+  if (!value) return "";
+  const match = option?.options?.find((item) => item.value === value);
+  if (value === DEFAULT_MODEL_ID)
+    return match?.description?.trim()
+      ? `${match.description.trim()} (default)`
+      : value;
+  return match?.name?.trim() || value;
 };
 
 /** Runs `run` against a `claude acp` started for it in the home folder, and
@@ -177,8 +205,10 @@ async function withSession<T>(
   });
 }
 
-/** The model ids Claude offers on this computer: the ModelList's read. */
-export function readClaudeModels(host: ClaudeHost): Promise<readonly string[]> {
+/** The models Claude offers on this computer: the ModelList's read. */
+export function readClaudeModels(
+  host: ClaudeHost,
+): Promise<readonly ClaudeModelOption[]> {
   return withSession(host, (_claude, opened) =>
     Promise.resolve(listedModels(opened)),
   );
@@ -265,7 +295,7 @@ export class ClaudeSetup {
           models: listedModels(opened),
         })),
       ),
-      bounded("Claude's model list", this.list.ids()),
+      bounded("Claude's model list", this.list.entries()),
     ]);
     const models =
       list.status === "fulfilled"
@@ -311,7 +341,11 @@ export class ClaudeSetup {
   async picks(
     choice: Readonly<{ model: string; effort: string }>,
   ): Promise<Models> {
-    const ids = await this.list.ids().catch(() => [] as string[]);
+    const entries = await this.list
+      .entries()
+      .catch(() => [] as ClaudeModelOption[]);
+    const ids = entries.map((entry) => entry.id);
+    const labels = new Map(entries.map((entry) => [entry.id, entry.label]));
     const { model: current, effort: variant } = splitVariant(choice.model, ids);
     const named = current && !ids.includes(current) ? [current, ...ids] : ids;
     // Without levels a model offers no slider, so a failed read costs only it.
@@ -325,7 +359,7 @@ export class ClaudeSetup {
         const offers = levels[index]?.levels ?? [];
         return {
           id,
-          label: id,
+          label: labels.get(id) ?? id,
           efforts: offers.length
             ? [DEFAULT_EFFORT, ...offers].map((level) => ({
                 id: level,

@@ -19,6 +19,13 @@ export class ModelListError extends Error {
   }
 }
 
+/** A model choice advertised by `claude-agent-acp`'s session config options. */
+export type ClaudeModelOption = Readonly<{
+  id: string;
+  label: string;
+  description?: string;
+}>;
+
 /** A saved model as the model and level choices it holds. Claude keeps the
  * level as its own `thinking` config option, never in the model id, so a saved
  * model is always whole. Kept for the views, which share the OpenCode
@@ -32,33 +39,50 @@ export function splitVariant(
 
 /** Reads and caches Claude's model list. */
 export class ModelList {
-  private cached: { at: number; ids: Promise<string[]> } | undefined;
-  constructor(private readonly readModels: () => Promise<readonly string[]>) {}
+  private cached:
+    | { at: number; entries: Promise<ClaudeModelOption[]> }
+    | undefined;
+  private latest: readonly ClaudeModelOption[] = [];
+  constructor(
+    private readonly readModels: () => Promise<readonly ClaudeModelOption[]>,
+  ) {}
 
   /** Drops the kept list: a setup check must see a login done just now. */
   forget() {
     this.cached = undefined;
   }
 
-  /** The model ids, read again after `MODELS_TTL_MS` or a failure. */
-  ids(): Promise<string[]> {
+  /** The model entries, read again after `MODELS_TTL_MS` or a failure. */
+  entries(): Promise<ClaudeModelOption[]> {
     const now = Date.now();
     if (this.cached && now - this.cached.at < MODELS_TTL_MS)
-      return this.cached.ids;
-    const ids = (async () => {
+      return this.cached.entries;
+    const entries = (async () => {
       const list = await this.readModels();
       if (!list.length)
         throw new ModelListError(
           "Claude lists no models. Log in with `claude login` in a terminal.",
         );
-      return [...list];
+      const copy = [...list];
+      this.latest = copy;
+      return copy;
     })();
-    const entry = { at: now, ids };
+    const entry = { at: now, entries };
     this.cached = entry;
     // A failed read is not kept: the next call tries again.
-    ids.catch(() => {
+    entries.catch(() => {
       if (this.cached === entry) this.cached = undefined;
     });
-    return ids;
+    return entries;
+  }
+
+  /** The model ids, read again after `MODELS_TTL_MS` or a failure. */
+  async ids(): Promise<string[]> {
+    return (await this.entries()).map((entry) => entry.id);
+  }
+
+  /** Display label for a model id from the latest read, if known. */
+  label(id: string): string | undefined {
+    return this.latest.find((entry) => entry.id === id)?.label;
   }
 }

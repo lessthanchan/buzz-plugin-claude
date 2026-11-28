@@ -63222,6 +63222,7 @@ function splitVariant(model, _ids = []) {
 var ModelList = class {
 	readModels;
 	cached;
+	latest = [];
 	constructor(readModels) {
 		this.readModels = readModels;
 	}
@@ -63229,24 +63230,34 @@ var ModelList = class {
 	forget() {
 		this.cached = void 0;
 	}
-	/** The model ids, read again after `MODELS_TTL_MS` or a failure. */
-	ids() {
+	/** The model entries, read again after `MODELS_TTL_MS` or a failure. */
+	entries() {
 		const now = Date.now();
-		if (this.cached && now - this.cached.at < 3e5) return this.cached.ids;
-		const ids = (async () => {
+		if (this.cached && now - this.cached.at < 3e5) return this.cached.entries;
+		const entries = (async () => {
 			const list = await this.readModels();
 			if (!list.length) throw new ModelListError("Claude lists no models. Log in with `claude login` in a terminal.");
-			return [...list];
+			const copy = [...list];
+			this.latest = copy;
+			return copy;
 		})();
 		const entry = {
 			at: now,
-			ids
+			entries
 		};
 		this.cached = entry;
-		ids.catch(() => {
+		entries.catch(() => {
 			if (this.cached === entry) this.cached = void 0;
 		});
-		return ids;
+		return entries;
+	}
+	/** The model ids, read again after `MODELS_TTL_MS` or a failure. */
+	async ids() {
+		return (await this.entries()).map((entry) => entry.id);
+	}
+	/** Display label for a model id from the latest read, if known. */
+	label(id) {
+		return this.latest.find((entry) => entry.id === id)?.label;
 	}
 };
 // buzz-app/src/features/agents/ProviderDialogActions.tsx
@@ -63322,7 +63333,7 @@ function createProvider(setup) {
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
 							className: "text-body-sm",
 							style: MODEL_LIST_STYLE,
-							children: status.models.map((id) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: id }, id))
+							children: status.models.map((model) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: model.label === model.id ? model.id : `${model.label} (${model.id})` }, model.id))
 						})]
 					})
 				] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
@@ -64087,6 +64098,7 @@ var PROBLEM_LIMIT = 500;
 var LABEL_INSTALL = "Install Claude Code";
 var LABEL_CHECK = "Check Claude setup";
 var LABEL_SET_UP = "Log in to Claude";
+var DEFAULT_MODEL_ID = "default";
 /** A setup check did not finish. */
 var SetupCheckError = class extends Error {
 	operation;
@@ -64108,8 +64120,13 @@ var LevelsError = class extends Error {
 	}
 };
 var offered = ({ configOptions = [] }) => ({ levels: (configOptions.find((item) => item.id === "effort")?.options ?? []).map(({ value }) => value).filter((value) => value !== DEFAULT_EFFORT) });
-/** The model ids a session offers, as `session/new` lists them. */
-var listedModels = ({ configOptions = [] }) => (configOptions.find((item) => item.id === "model")?.options ?? []).map(({ value }) => value);
+/** The models a session offers, as `session/new` lists them, excluding the
+* synthetic `default` sentinel (which the picker offers as `Use Claude default`). */
+var listedModels = ({ configOptions = [] }) => (configOptions.find((item) => item.id === "model")?.options ?? []).filter(({ value }) => value && value !== DEFAULT_MODEL_ID).map(({ value, name, description }) => ({
+	id: value,
+	label: name?.trim() || value,
+	...description?.trim() ? { description: description.trim() } : {}
+}));
 /** The first letter up, as the app labels levels. */
 var label = (level) => level.charAt(0).toUpperCase() + level.slice(1);
 /** `work`, or a `SetupCheckError` once `CHECK_WAIT_MS` have passed. */
@@ -64122,8 +64139,12 @@ function bounded(operation, work) {
 }
 var reason = (error) => (error instanceof Error ? error.message : String(error)).slice(0, PROBLEM_LIMIT);
 var currentModel = ({ configOptions = [] }) => {
-	const value = configOptions.find((item) => item.id === "model")?.currentValue;
-	return typeof value === "string" ? value : "";
+	const option = configOptions.find((item) => item.id === "model");
+	const value = typeof option?.currentValue === "string" ? option.currentValue : "";
+	if (!value) return "";
+	const match = option?.options?.find((item) => item.value === value);
+	if (value === DEFAULT_MODEL_ID) return match?.description?.trim() ? `${match.description.trim()} (default)` : value;
+	return match?.name?.trim() || value;
 };
 /** Runs `run` against a `claude acp` started for it in the home folder, and
 * stops it after. */
@@ -64150,7 +64171,7 @@ async function withSession(host, run) {
 		}
 	});
 }
-/** The model ids Claude offers on this computer: the ModelList's read. */
+/** The models Claude offers on this computer: the ModelList's read. */
 function readClaudeModels(host) {
 	return withSession(host, (_claude, opened) => Promise.resolve(listedModels(opened)));
 }
@@ -64226,7 +64247,7 @@ var ClaudeSetup = class {
 			version: reportedVersion(claude),
 			defaultModel: currentModel(opened),
 			models: listedModels(opened)
-		}))), bounded("Claude's model list", this.list.ids())]);
+		}))), bounded("Claude's model list", this.list.entries())]);
 		const models = list.status === "fulfilled" ? list.value : acp.status === "fulfilled" ? acp.value.models : [];
 		const failed = acp.status === "rejected" ? reason(acp.reason) : "";
 		const status = {
@@ -64255,7 +64276,9 @@ var ClaudeSetup = class {
 	* the agent's own level. `Default` leads them: it lets one message drop an
 	* agent's saved level, and the composer's slider needs a resting place. */
 	async picks(choice) {
-		const ids = await this.list.ids().catch(() => []);
+		const entries = await this.list.entries().catch(() => []);
+		const ids = entries.map((entry) => entry.id);
+		const labels = new Map(entries.map((entry) => [entry.id, entry.label]));
 		const { model: current, effort: variant } = splitVariant(choice.model, ids);
 		const named = current && !ids.includes(current) ? [current, ...ids] : ids;
 		const levels = await Promise.all(this.levels(named).map((read) => read.catch(() => void 0)));
@@ -64266,7 +64289,7 @@ var ClaudeSetup = class {
 				const offers = levels[index]?.levels ?? [];
 				return {
 					id,
-					label: id,
+					label: labels.get(id) ?? id,
 					efforts: offers.length ? [DEFAULT_EFFORT, ...offers].map((level) => ({
 						id: level,
 						label: label(level)
@@ -77125,6 +77148,7 @@ var RESET_LABEL = "Use Claude default";
 /** The level of a model with no pick, when the model's own is not known. */
 var DEFAULT_LEVEL_LABEL = "Default";
 var CREATE_MODEL_LABEL = "Claude model";
+var MODEL_FAMILY = "Claude";
 /** The harness mark beside the model on a library card, as Goose sizes it. */
 var CARD_ICON_SIZE = 18;
 var SCOPES = [{
@@ -77204,13 +77228,15 @@ function createViews(models, setup) {
 	/** Claude's models as the picker lists them, each reading its thinking
 	* levels only when its menu opens: a read costs a short-lived process. */
 	function useChoices() {
-		const [list, retry] = useRead(() => models.ids());
+		const [list, retry] = useRead(() => models.entries());
 		return {
 			list,
 			retry,
-			choices: (list.value ?? []).map((id) => ({
+			choices: (list.value ?? []).map(({ id, label, description }) => ({
 				id,
-				label: id,
+				label,
+				family: MODEL_FAMILY,
+				...description ? { description } : {},
 				effortScope: PROCESS_ID,
 				loadEfforts: async () => {
 					const { levels } = await setup.efforts(id);
@@ -77242,7 +77268,7 @@ function createViews(models, setup) {
 	function CreateModel({ config: config$2, onChange, disabled, modelAppearance }) {
 		const current = config(config$2);
 		const { list, retry, choices } = useChoices();
-		const shown = saved(current, list.value);
+		const shown = saved(current, list.value?.map((entry) => entry.id));
 		const [thinking] = useRead(() => setup.efforts(shown.model), shown.model);
 		return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ModelDiscoveryRecovery, {
 			error: list.status === "error" ? list.error : void 0,
@@ -77549,7 +77575,10 @@ var apply = (ctx) => {
 		Create,
 		CreateModel,
 		...CARRIED,
-		summary: (agent) => config(agent.config).model || TITLE,
+		summary: (agent) => {
+			const model = config(agent.config).model;
+			return model && models.label(model) || model || TITLE;
+		},
 		sessions: sessionViews(runtime),
 		tabs: [{
 			id: "settings",

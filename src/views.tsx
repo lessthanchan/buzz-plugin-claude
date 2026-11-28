@@ -33,6 +33,7 @@ const RESET_LABEL = "Use Claude default";
 /** The level of a model with no pick, when the model's own is not known. */
 const DEFAULT_LEVEL_LABEL = "Default";
 const CREATE_MODEL_LABEL = "Claude model";
+const MODEL_FAMILY = "Claude";
 /** The harness mark beside the model on a library card, as Goose sizes it. */
 const CARD_ICON_SIZE = 18;
 const SCOPES = [
@@ -130,21 +131,25 @@ export function createViews(models: ModelList, setup: ClaudeSetup) {
   /** Claude's models as the picker lists them, each reading its thinking
    * levels only when its menu opens: a read costs a short-lived process. */
   function useChoices() {
-    const [list, retry] = useRead(() => models.ids());
-    const choices: ModelChoice[] = (list.value ?? []).map((id) => ({
-      id,
-      label: id,
-      effortScope: PROCESS_ID,
-      loadEfforts: async () => {
-        const { levels } = await setup.efforts(id);
-        return levels.length
-          ? [
-              { id: "", label: DEFAULT_LEVEL_LABEL },
-              ...levels.map((level) => ({ id: level, label: levelLabel(level) })),
-            ]
-          : [];
-      },
-    }));
+    const [list, retry] = useRead(() => models.entries());
+    const choices: ModelChoice[] = (list.value ?? []).map(
+      ({ id, label, description }) => ({
+        id,
+        label,
+        family: MODEL_FAMILY,
+        ...(description ? { description } : {}),
+        effortScope: PROCESS_ID,
+        loadEfforts: async () => {
+          const { levels } = await setup.efforts(id);
+          return levels.length
+            ? [
+                { id: "", label: DEFAULT_LEVEL_LABEL },
+                ...levels.map((level) => ({ id: level, label: levelLabel(level) })),
+              ]
+            : [];
+        },
+      }),
+    );
     return { list, retry, choices };
   }
 
@@ -170,7 +175,10 @@ export function createViews(models: ModelList, setup: ClaudeSetup) {
   }: AgentCreateProps<Config>) {
     const current = readConfig(config);
     const { list, retry, choices } = useChoices();
-    const shown = saved(current, list.value);
+    const shown = saved(
+      current,
+      list.value?.map((entry) => entry.id),
+    );
     const [thinking] = useRead(() => setup.efforts(shown.model), shown.model);
     return (
       <ModelDiscoveryRecovery

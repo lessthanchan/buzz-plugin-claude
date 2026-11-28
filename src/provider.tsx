@@ -65,8 +65,12 @@ export function createProvider(setup: ClaudeSetup): AgentProvider {
                   Models: {status.models.length}
                 </p>
                 <ul className="text-body-sm" style={MODEL_LIST_STYLE}>
-                  {status.models.map((id) => (
-                    <li key={id}>{id}</li>
+                  {status.models.map((model) => (
+                    <li key={model.id}>
+                      {model.label === model.id
+                        ? model.id
+                        : `${model.label} (${model.id})`}
+                    </li>
                   ))}
                 </ul>
               </div>

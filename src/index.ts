@@ -207,7 +207,10 @@ export const apply: PluginModule["apply"] = (ctx) => {
     Create,
     CreateModel,
     ...CARRIED,
-    summary: (agent) => config(agent.config).model || TITLE,
+    summary: (agent) => {
+      const model = config(agent.config).model;
+      return (model && models.label(model)) || model || TITLE;
+    },
     sessions: sessionViews(runtime),
     tabs: [
       {
